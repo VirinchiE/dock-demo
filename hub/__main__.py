@@ -3,14 +3,15 @@ import sys
 import threading
 import time
 
-from . import config
+from . import config, platform_info, proc
 from .log import log
 
 try:
     from .dock import AdbUsbDock, DockError
     from .transfer import Transfer
 except ModuleNotFoundError as e:
-    sys.exit(f"Missing Python package '{e.name}'. Run: pip install requests")
+    fix = "pip install requests" if sys.platform == "win32" else "sudo apt install python3-requests"
+    sys.exit(f"Missing Python package '{e.name}'. Run: {fix}")
 
 
 def conditions_ok():
@@ -19,8 +20,10 @@ def conditions_ok():
 
 
 class Hub:
-    def __init__(self, dock):
+    def __init__(self, dock, host):
         self.dock = dock
+        self.host = host
+        self.links = {}                # {serial: transport that worked}
         self.serial = None             # serial of the docked node, None when undocked
         self.docked_at = 0.0
         self.transfer_started = False  # only one transfer per docking session
@@ -71,7 +74,7 @@ class Hub:
             return
         self.transfer_started = True
         self.abort = threading.Event()
-        transfer = Transfer(self.dock, self.abort)
+        transfer = Transfer(self.dock, self.host, self.links, self.abort)
         self.worker = threading.Thread(target=self._run_transfer, args=(transfer,), daemon=True)
         self.worker.start()
 
@@ -90,7 +93,7 @@ class Hub:
         log(f"Node DOCKED   serial={self.serial} mode={s['mode']} "
             f"usb_powered={s['usb_powered']} battery={s['battery']} "
             f"docked_for={time.monotonic() - self.docked_at:.0f}s "
-            f"last_transfer={self.last_transfer}")
+            f"last_transfer={self.last_transfer} link={self.links.get(self.serial, 'none')}")
 
     def shutdown(self):
         log("Stopping...")
@@ -110,10 +113,17 @@ class Hub:
 
 
 def main():
-    if config.TRANSPORT not in ("rndis", "ncm", "adb_forward"):
+    if config.TRANSPORT not in ("auto", "ncm", "rndis", "adb_forward"):
         sys.exit(f"Bad TRANSPORT in hub/config.py: {config.TRANSPORT!r}")
+    config.ADB = proc.find_adb()
+    if not config.ADB:
+        sys.exit(f"adb not found. {proc.adb_install_hint()}")
+    host = platform_info.detect()
+    log(host.describe())
+    if not host.supported:
+        log("WARNING: unsupported platform, using generic settings")
     try:
-        hub = Hub(AdbUsbDock())
+        hub = Hub(AdbUsbDock(host), host)
     except DockError as e:
         sys.exit(f"Error: {e}")
     log(f"Hub started (transport={config.TRANSPORT}). Press Ctrl+C to stop.")

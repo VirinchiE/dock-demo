@@ -1,17 +1,18 @@
 """All hub settings."""
-import shutil
 from pathlib import Path
 
-# adb from PATH, otherwise %USERPROFILE%\platform-tools
-ADB = shutil.which("adb") or str(Path.home() / "platform-tools" / "adb.exe")
+# Path to adb, found at startup. Set the environment variable DOCK_ADB to override it.
+ADB = "adb"
 
 NODE_PACKAGE = "com.demo.node"
 NODE_PORT = 8080
 
-# "rndis"       USB network link, for this demo hardware (default)
-# "ncm"         USB network link, for the real hardware later
-# "adb_forward" last-resort fallback: adb tunnel, NOT a USB network link
-TRANSPORT = "rndis"
+# "auto"        pick the best link that both sides support (default)
+# Force one, for debugging; nothing else is tried then:
+# "ncm"         USB network link, the preferred one
+# "rndis"       USB network link, for devices without NCM
+# "adb_forward" adb tunnel, NOT a USB network link
+TRANSPORT = "auto"
 
 POLL_SECONDS = 1           # how often to check docking
 STATUS_SECONDS = 5         # how often to print the status line

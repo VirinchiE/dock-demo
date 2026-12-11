@@ -75,6 +75,7 @@ class NodeServer(private val context: Context, port: Int) : NanoHTTPD(port) {
                 status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
             )
             .put("time", OffsetDateTime.now().toString())
+            .put("profile", DeviceProfile.toJson(context))
     }
 
     private class Photo(val id: Long, val name: String, val mime: String, val dateMs: Long)
